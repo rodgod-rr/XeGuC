@@ -2017,6 +2017,30 @@ static void g15E6Tick(volatile uint8_t *m) {
  IORegistryEntry::getRegistryRoot()->setProperty("G15Guc70E6",g15E6,sizeof(g15E6));
 }
 static void g15E4Census();   // v8h5
+// v9 (08/12, WhateverXe#294, moliyu): o 0xC000 (GUC_STATUS) fica no dominio FORCEWAKE_GT; lido sem forcewake ele pode
+// pegar a transicao do GuC RC6 (ex.: 0x800101ec / 0x800301ec, UKERNEL 0x01) e o vigia panicava com a GT sadia (panic
+// de 08/12 11:13: 1a leitura 0x800101ec, a seguinte ja 0x8005f0ec). Se a leitura crua nao der READY, confirma com
+// forcewake GT num bit proprio (8) e ate 20 ms antes de agir. Conta [transitorios, confirmados] em G15GucC000Fix.
+// -xeguc-no-c000fix volta ao comportamento antigo.
+static uint32_t g15GsFix[2] {};
+static uint32_t g15GsConfirm(uint32_t raw,bool stopOnBusy) {
+ auto m=g15HangMmio;
+ if(!m || !raw || raw==0xFFFFFFFFU || ((raw>>8)&0xFF)==0xF0)return raw;
+ static int off=-1; if(off<0)off=checkKernelArgument("-xeguc-no-c000fix")?1:0;
+ if(off)return raw;
+ auto r=[&](uint32_t a){return *reinterpret_cast<volatile uint32_t *>(m+a);};
+ *reinterpret_cast<volatile uint32_t *>(m+0xA188)=0x01000100U;
+ for(int i=0;i<500 && !(r(0x130044)&0x100);++i)IODelay(10);
+ uint32_t gs=r(0xC000);
+ for(int us=0;us<20000 && ((gs>>8)&0xFF)!=0xF0;us+=100) {
+  if(stopOnBusy && (g15E7Busy || g15E7Dead))break;
+  IODelay(100); gs=r(0xC000);
+ }
+ *reinterpret_cast<volatile uint32_t *>(m+0xA188)=0x01000000U;
+ ++g15GsFix[((gs>>8)&0xFF)==0xF0?0:1];
+ IORegistryEntry::getRegistryRoot()->setProperty("G15GucC000Fix",g15GsFix,sizeof(g15GsFix));
+ return gs;
+}
 static bool g15E4Tick() {
  auto &s=g15E4St; ++s[16];
  auto m=g15HangMmio;
@@ -2081,8 +2105,16 @@ static bool g15E4Tick() {
   // etapa 7: reset/falha de motor viram recuperacao; so crash/excecao do GuC (0x8004/0x8005) panicam
   if(g15E7HangPanic() ? (e[3] || e[4] || e[9]) : g15E7[30]!=0)
    g15E4Panic("vigia: G2H de reset/falha de motor/crash (reset, engfail, crash)",e[3],e[4],g15E7HangPanic()?e[9]:g15E7[30]);
-  const uint32_t gs=r(0xC000);
-  if(!g15E7Busy && !g15E7Dead && gs && gs!=0xFFFFFFFFU && ((gs>>8)&0xFF)!=0xF0)g15E4Panic("vigia: GuC saiu do READY (c000)",gs,0,0);
+  const uint32_t gs0=r(0xC000);
+  if(!g15E7Busy && !g15E7Dead && gs0 && gs0!=0xFFFFFFFFU && ((gs0>>8)&0xFF)!=0xF0) {
+   const uint32_t gs=g15GsConfirm(gs0,true);
+   if(!g15E7Busy && !g15E7Dead && gs && gs!=0xFFFFFFFFU && ((gs>>8)&0xFF)!=0xF0) {
+    // confirmado com forcewake: recuperacao completa (limitada pelo fusivel de 10 em 60 s); panic so com -hangpanic
+    // ou com -xeguc-no-c000fix (comportamento antigo)
+    if(g15E7HangPanic() || checkKernelArgument("-xeguc-no-c000fix"))g15E4Panic("vigia: GuC saiu do READY (c000; crua, confirmada)",gs0,gs,0);
+    g15E7Dead=1; __atomic_or_fetch(&g15E7Want,0x10U,__ATOMIC_RELAXED); g15E7Kick(0,7);
+   }
+  }
   if(auto c=g15Guc70CtbVa;c && !g15E7Busy){g15Clf(c);g15Clf(c+0x800/4);__asm__ volatile("mfence":::"memory");
    if(c[2] || c[0x202])g15E4Panic("vigia: status de CTB com erro (H2G, G2H)",c[2],c[0x202],0);}
  }
@@ -4085,7 +4117,7 @@ static void g15E7Fire(thread_call_param_t,thread_call_param_t) {
  static uint32_t catDone=0;
  uint64_t now=0; absolutetime_to_nanoseconds(mach_absolute_time(),&now);
  if(g15E8WakeCheck && g15HangMmio) {   // etapa 8 v4: GuC sem READY 3 s depois do despertar -> recuperacao completa
-  g15E8WakeCheck=0; const uint32_t c=*reinterpret_cast<volatile uint32_t *>(g15HangMmio+0xC000); g15E8[18]=c;
+  g15E8WakeCheck=0; const uint32_t c=g15GsConfirm(*reinterpret_cast<volatile uint32_t *>(g15HangMmio+0xC000),false); g15E8[18]=c;
   if(((c>>8)&0xFF)!=0xF0){++g15E8[38];g15E7Dead=1;__atomic_or_fetch(&g15E7Want,0x10U,__ATOMIC_RELAXED);g15E7Trig=7;}
  }
  const bool catPend=g15E7CatN!=catDone;
