@@ -51,6 +51,9 @@ None are needed. Switches:
 | `-xeguc-ccs` | **debug only, do not use:** keeps Apple's compute engine (CCS) on. XeGuC submits only RCS, VCS, VECS and BCS to the GuC; the first compute job on the CCS panics at login ("classe invalida"). By default the CCS is off: on Gen12 (Xe-LP) it is a second context of the render engine, and RCS + CCS hang together |
 | `-xeguc-finwait` | wait (up to 500 µs) for the previous render context to close before a new submission |
 | `-xegucnochk` | no panic with the state of each part when firmware mode did not arm |
+| `-xeguc-no-fastv8h` | turns off fastv8h (own-stamp pass-through and wake on GPU completion; one Lilu route) |
+| `-xeguc-no-e7htfix` | turns off the recovery fix for a context hung at `RING_HEAD == RING_TAIL` |
+| `-xeguc-no-c000fix` | the watchdog panics on the first non-READY `GUC_STATUS` read, without the forcewake confirmation |
 
 The diagnostic switches of the original development (`-wex-g15-guc70-*`) still work; see `src/kern_guc70.cpp`.
 
