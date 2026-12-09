@@ -51,6 +51,9 @@ Nenhum é necessário. Interruptores:
 | `-xeguc-ccs` | **só para depuração, não use:** mantém o motor de computação (CCS) da Apple ligado. O XeGuC só envia RCS, VCS, VECS e BCS ao GuC; o primeiro trabalho de compute no CCS dá panic ao entrar na sessão ("classe invalida"). Por padrão o CCS fica desligado: no Gen12 (Xe-LP) ele é um segundo contexto do motor de render, e RCS + CCS travam juntos |
 | `-xeguc-finwait` | espera (até 500 µs) o contexto anterior do render fechar antes de um novo envio |
 | `-xegucnochk` | sem o panic com o estado de cada peça quando o modo firmware não armou |
+| `-xeguc-no-fastv8h` | desliga o fastv8h (passagem direta do próprio stamp e despertar pela conclusão da GPU; uma rota do Lilu) |
+| `-xeguc-no-e7htfix` | desliga a correção da recuperação com o contexto parado em `RING_HEAD == RING_TAIL` |
+| `-xeguc-no-c000fix` | o vigia dá panic na primeira leitura do `GUC_STATUS` sem READY, sem a confirmação com forcewake |
 
 As chaves de diagnóstico do desenvolvimento (`-wex-g15-guc70-*`) continuam valendo; veja `src/kern_guc70.cpp`.
 
