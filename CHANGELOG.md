@@ -5,6 +5,11 @@ each one is checked byte for byte before it is used.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-09
+
+Reference binaries for macOS 26.7.3 (25G342), tested on an i5-13450HX (UHD 0xA78B). `XeGuCFirmware.kext` is unchanged
+(still 0.1.0, same `tgl_guc_70.bin`); only `XeGuC.kext` changes.
+
 ### Added
 - fastv8h (by moliyu, WhateverXe#294): the v8h serialisation lets a context run straight through when it waits on its own
   earlier stamp (FIFO within one ring), coalesces pump passes, and wakes held work from `signalStampUpdate` (GPU
